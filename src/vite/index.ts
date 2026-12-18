@@ -25,26 +25,33 @@ export type {
 } from './treeShakeAudit.js'
 
 /**
+ * Env keys (matched as prefixes) that the vite config reads from `.env` files. Loading with an
+ * empty prefix pulled every CI variable into the config process, one `define` away from the client
+ * bundle, so only these are loaded and `process.env` is left untouched.
+ */
+const BUILD_ENV_PREFIXES = ['PORT', 'BASE_PATH', 'MULTIV_DEPLOYMENT_STRATEGY', 'VERSION']
+
+/**
  * Resolves the vite `base` and dev-server port from env, honoring the multiversion
  * deployment strategy (BASE_PATH_MULTIV_STRATEGY + VERSION segment in the base URL).
  */
 export function getBasePathAndPort(mode: string) {
-    process.env = { ...process.env, ...loadEnv(mode, process.cwd(), '') }
+    const env = { ...process.env, ...loadEnv(mode, process.cwd(), BUILD_ENV_PREFIXES) }
 
-    const PORT = process.env['PORT'] ? parseInt(process.env['PORT']) : undefined
+    const PORT = env['PORT'] ? parseInt(env['PORT']) : undefined
 
-    const MULTIV_DEPLOYMENT_STRATEGY = process.env['MULTIV_DEPLOYMENT_STRATEGY'] === 'true'
+    const MULTIV_DEPLOYMENT_STRATEGY = env['MULTIV_DEPLOYMENT_STRATEGY'] === 'true'
 
     const BASE_PATH = (
-        MULTIV_DEPLOYMENT_STRATEGY ? process.env['BASE_PATH_MULTIV_STRATEGY'] : process.env['BASE_PATH']
+        MULTIV_DEPLOYMENT_STRATEGY ? env['BASE_PATH_MULTIV_STRATEGY'] : env['BASE_PATH']
     )?.replace(/'/g, '')
 
-    const VERSION = process.env['VERSION']
+    const VERSION = env['VERSION']
 
     if (!VERSION && MULTIV_DEPLOYMENT_STRATEGY) {
         throw new Error('VERSION is not defined')
     }
-    const npm_package_name = process.env['npm_package_name']
+    const npm_package_name = env['npm_package_name']
 
     const base = `${BASE_PATH}${MULTIV_DEPLOYMENT_STRATEGY ? '/' + npm_package_name + '/' + VERSION : ''}`
 
@@ -145,6 +152,8 @@ export function defineAsmaAppConfig(options: AsmaAppViteOptions) {
 
         return defineConfig({
             base,
+            // Pinned: an empty or wider prefix would expose every matching env var to the client bundle.
+            envPrefix: 'VITE_',
             build: options.build,
             optimizeDeps: options.optimizeDeps,
             plugins: [
